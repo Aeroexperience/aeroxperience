@@ -201,6 +201,7 @@ td input{padding:6px 8px}
 .fp{display:inline-block;min-width:.95em;text-align:center;background:linear-gradient(#262626 50%,#1b1b1b 50%);color:#ffdf5d;border-radius:2px;margin-right:1px;font-style:normal;font-weight:700;font-size:14px;line-height:1.45;padding:0 1px;box-shadow:inset 0 -1px 0 #000}
 .fp.sp{background:none;box-shadow:none;min-width:.45em}
 .bd-city{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:#eee;font-size:13px;font-weight:700;text-transform:uppercase}
+.bd-pl{font-family:-apple-system,Segoe UI,Roboto,sans-serif;font-size:12px;color:#ffdf5d;margin-top:4px}.bd-pl select{width:auto;max-width:100%;padding:2px 6px;font-size:12px;background:#151515;color:#ffdf5d;border:1px solid #333;border-radius:6px}.bd-pl .plnote{color:#8a8a8a;font-size:11px}
 .bd-sub{font-family:-apple-system,Segoe UI,Roboto,sans-serif;font-size:11.5px;color:#9a9a9a;margin-top:3px}
 .bd-st .st{font-size:11px;letter-spacing:1px}.st.green{color:#4ade80}.st.amber{color:#ffcc00}.st.dim{color:#888}
 .bd-act{display:flex;gap:5px}.bd-act a{font-size:12px;padding:6px 9px}
@@ -230,7 +231,7 @@ td input{padding:6px 8px}
     </div>
     <div class="grid" style="margin-top:10px">
       <div><label for="pl_type">Your plane</label><select id="pl_type">
-        <option value="auto">Auto (777 long-haul, A320 family short)</option>
+        <option value="real">Real plane the airline uses (recommended)</option><option value="auto">My planes: 777 long-haul, A320 family short</option>
         <option value="B77W">Boeing 777-300ER</option><option value="B772">Boeing 777-200</option><option value="B77L">Boeing 777-200LR</option>
         <option value="A20N">Airbus A320neo</option><option value="A320">Airbus A320</option><option value="A21N">Airbus A321neo</option><option value="A321">Airbus A321</option><option value="A319">Airbus A319</option>
         <option value="A339">Airbus A330-900</option><option value="A333">Airbus A330-300</option><option value="A359">Airbus A350-900</option><option value="A35K">Airbus A350-1000</option><option value="A388">Airbus A380</option></select></div>
@@ -3016,7 +3017,8 @@ async function plFile(kind,icao){
 }
 const plDeps=icao=>plFile('dep',icao),plArrs=icao=>plFile('arr',icao);
 function plDist(a,b){const A=PL.aps[a],B=PL.aps[b];if(!A||!B)return null;return hav({lat:A[1],lon:A[2]},{lat:B[1],lon:B[2]})/1852;}
-function plType(nm){const t=$('pl_type').value;if(t!=='auto')return t;return nm==null?'A20N':nm>2600?'B77W':nm>1500?'A21N':'A20N';}
+function plMine(nm){return nm==null?'A20N':nm>2600?'B77W':nm>1500?'A21N':'A20N';}
+function plType(nm){const t=$('pl_type').value;if(t==='real'||t==='auto')return plMine(nm);return t;}
 function plApName(icao){const A=PL.aps&&PL.aps[icao];return A?A[0].replace(/ International| Airport| Regional|\/.*$/g,'').trim():icao;}
 
 /* --- Wikipedia / Wikidata, cached in this browser --- */
@@ -3082,11 +3084,77 @@ async function wkDests(icao){   // ICAO -> [{airline, code, dests:[{icao, season
     if(rows&&rows.length){
       const canon=await wkCanon(rows.flatMap(x=>x.dests.map(d=>d.to)).concat(rows.map(x=>x.airline)));
       const [apIcao,alIcao]=await Promise.all([wkClaim(Object.values(canon).filter((t,i,a)=>a.indexOf(t)===i&&!rows.some(x=>canon[x.airline]===t)),'P239',60),wkClaim(rows.map(x=>canon[x.airline]),'P230',60)]);
-      v=rows.map(x=>({airline:canon[x.airline].replace(/ \((airline|airlines|airline brand)\)$/,''),code:alIcao[canon[x.airline]]||null,
+      v=rows.map(x=>({airline:canon[x.airline].replace(/ \((airline|airlines|airline brand)\)$/,''),title:canon[x.airline],code:alIcao[canon[x.airline]]||null,
         dests:x.dests.map(d=>({icao:apIcao[canon[d.to]],seasonal:d.seasonal})).filter(d=>d.icao)}));
     }
   }
   WK.mem['d.'+icao]=v;wkPut('d.'+icao,v);return v;
+}
+
+/* --- real planes: each airline's current fleet from its Wikipedia fleet table ---
+   For a route, Squawk picks the fleet type that airline most often uses for that distance
+   (narrowbodies for short hops, widebodies for long-haul). The row's plane menu lists the
+   airline's other types that can fly it. FlightAware (Check) shows the exact plane on a given day. */
+const AC_TYPES=[[/737 MAX 10/,'B3XM',3100],[/737 MAX 9/,'B39M',3500],[/737 MAX 8|737-8\b/,'B38M',3500],[/737 MAX 7/,'B37M',3800],[/737-900/,'B739',2900],[/737-800/,'B738',3000],[/737-700/,'B737',3000],[/737-600/,'B736',3000],[/737-[345]00/,'B733',2200],
+  [/747-8/,'B748',7700],[/747-400/,'B744',7200],[/757-300/,'B753',3200],[/757/,'B752',3500],[/767-400/,'B764',5600],[/767-300/,'B763',5900],[/767-200/,'B762',5000],
+  [/777-200LR/,'B77L',8500],[/777-300ER/,'B77W',7300],[/777-300/,'B773',6000],[/777-200/,'B772',7000],[/777-9/,'B779',7200],[/777-8/,'B778',8700],[/787-10/,'B78X',6300],[/787-9/,'B789',7600],[/787-8/,'B788',7300],[/\b717\b/,'B712',1400],
+  [/A220-100|CS100/,'BCS1',3400],[/A220-300|CS300/,'BCS3',3300],[/A318/,'A318',3100],[/A319neo/,'A19N',3700],[/A319/,'A319',3500],[/A320neo/,'A20N',3400],[/A320/,'A320',3000],[/A321\s?XLR/,'A21N',4700],[/A321(neo|LR)/,'A21N',3700],[/A321/,'A321',3000],
+  [/A330-200/,'A332',7200],[/A330-300/,'A333',6300],[/A330-800/,'A338',8100],[/A330-900/,'A339',7200],[/A340-300/,'A343',7400],[/A340-600/,'A346',7800],[/A350-900/,'A359',8100],[/A350-1000/,'A35K',8700],[/A380/,'A388',8000],[/A300/,'A306',4000],
+  [/E-?Jet E2|E190-E2|E190E2|E2-?190/,'E290',2800],[/E195-E2|E195E2|E2-?195/,'E295',2600],[/E175|Embraer 175|ERJ-175|E-175/,'E75L',2000],[/E170|Embraer 170/,'E170',2100],[/E190|Embraer 190/,'E190',2400],[/E195|Embraer 195/,'E195',2300],
+  [/ERJ.?145|Embraer 145|ERJ.?140|ERJ.?135/,'E145',1500],[/CRJ.?900|CRJ-?9/,'CRJ9',1500],[/CRJ.?700/,'CRJ7',1400],[/CRJ.?(100|200)/,'CRJ2',1300],[/ATR 72/,'AT76',800],[/ATR 42/,'AT45',700],[/Q400|Dash 8.?(Q)?400|DHC-8-400/,'DH8D',1100],[/C919/,'C919',2200]];
+const AC_WIDE=/^(B7[4678]|B77|B78|A3[3458]|A388|A306)/;
+function acCode(name){for(const[re,c,r] of AC_TYPES)if(re.test(name))return{code:c,range:r};return null;}
+function wkClean(c){return c.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g,'$1').replace(/\{\{(?:nowrap|nobr)\|([^}]*)\}\}/gi,'$1').replace(/\{\{[^}]*\}\}/g,'').replace(/'''?/g,'').replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,'').replace(/&[a-z]+;/g,'').trim();}
+function wkCells(line){
+  const kind=line[0],parts=line.slice(1).split(kind==='!'?/!!|\|\|/:/\|\|/);
+  return parts.map(p=>{let lk=0,cut=-1;for(let i=0;i<p.length;i++){if(p.startsWith('[[',i)||p.startsWith('{{',i)){lk++;i++;continue;}if(p.startsWith(']]',i)||p.startsWith('}}',i)){lk--;i++;continue;}if(p[i]==='|'&&lk===0){cut=i;break;}}
+    const attrs=cut>=0&&/=/.test(p.slice(0,cut))?p.slice(0,cut):'',text=cut>=0&&attrs?p.slice(cut+1):p;
+    return{head:kind==='!',text:wkClean(text),rs:+((/rowspan\s*=\s*"?(\d+)/i.exec(attrs)||[])[1]||1),cs:+((/colspan\s*=\s*"?(\d+)/i.exec(attrs)||[])[1]||1)};});
+}
+function wkGrid(tab){   // wikitable -> rows of cells, with rowspan/colspan filled in
+  const rows=[];let cur=null;
+  for(const raw of tab.split('\n')){const l=raw.trim();if(l.startsWith('{|')||l.startsWith('|+'))continue;if(l.startsWith('|-')){cur=[];rows.push(cur);continue;}if(l.startsWith('|}'))break;
+    if(l[0]==='|'||l[0]==='!'){if(!cur){cur=[];rows.push(cur);}cur.push(...wkCells(l));}else if(cur&&cur.length)cur[cur.length-1].text+=' '+wkClean(l);}
+  const grid=[],pend=[];
+  for(const r of rows){const out=[];let ci=0;const take=()=>{while(pend[ci]&&pend[ci].left>0){out[ci]=pend[ci].cell;pend[ci].left--;ci++;}};
+    for(const c of r){take();for(let k=0;k<c.cs;k++){out[ci]=c;if(c.rs>1)pend[ci]={cell:c,left:c.rs-1};ci++;}}take();grid.push(out);}
+  return grid;
+}
+function wkFleetParse(W){
+  const out={},re=/\{\|[^\n]*wikitable/g;let m;
+  while((m=re.exec(W))){
+    const end=W.indexOf('\n|}',m.index);const tab=W.slice(m.index,end+3).replace(/<!--[\s\S]*?-->/g,'').replace(/<ref[^>]*\/>/g,'').replace(/<ref[\s\S]*?<\/ref>/g,'');
+    const g=wkGrid(tab),hi=g.findIndex(r=>r.some(c=>c&&c.head&&/^aircraft$/i.test(c.text)));if(hi<0)continue;
+    const H=g[hi].map(c=>c?c.text.toLowerCase():''),ai=H.indexOf('aircraft'),si=H.findIndex(h=>/in service|in fleet|^active|^fleet$/.test(h));if(si<0)continue;
+    for(const r of g.slice(hi+1)){const a=r[ai],s=r[si];if(!a||!s||a.head||/total/i.test(a.text))continue;
+      const n=parseInt(s.text,10),t=acCode(a.text);if(!t||!(n>0))continue;
+      const k=t.code;if(!out[k]||out[k].n<n)out[k]={code:k,name:a.text.replace(/^(Airbus|Boeing|Embraer|Bombardier|De Havilland Canada)\s+/,''),n,range:t.range};}
+    if(Object.keys(out).length)break;
+  }
+  return Object.values(out);
+}
+async function wkFleet(title){   // airline article title -> [{code,name,n,range}]
+  if(!title)return [];
+  let v=WK.mem['f.'+title]||wkGet('f.'+title,30);if(v!==undefined){WK.mem['f.'+title]=v;return v;}
+  v=[];
+  for(const pg of [title.replace(/ \((airline|airlines)\)$/,'')+' fleet',title]){
+    try{const r=await wkApi('en.wikipedia.org',{action:'parse',page:pg,prop:'wikitext',redirects:1});if(r.parse){v=wkFleetParse(r.parse.wikitext||'');if(v.length)break;}}catch(e){}
+  }
+  WK.mem['f.'+title]=v;wkPut('f.'+title,v);return v;
+}
+async function wkAirlineTitle(code){   // airline ICAO -> Wikipedia title (for flights Wikipedia's airport lists didn't give us)
+  if(!code)return null;let v=wkGet('a.'+code,60);if(v!==undefined)return v;v=null;
+  try{const s=await wkApi('www.wikidata.org',{action:'query',list:'search',srsearch:'haswbstatement:P230='+code,srlimit:1});const q=s.query&&s.query.search[0];
+    if(q){const e=await wkApi('www.wikidata.org',{action:'wbgetentities',ids:q.title,props:'sitelinks',sitefilter:'enwiki'});const sl=e.entities[q.title].sitelinks.enwiki;v=sl?sl.title:null;}}catch(e){}
+  wkPut('a.'+code,v);return v;
+}
+// Pick the plane this airline most likely uses on a route this long
+function plPickPlane(fleet,nm){
+  const need=(nm||0)*1.08+150,ok=fleet.filter(t=>t.range>=need);if(!ok.length)return{pick:null,opts:[]};
+  const narrow=ok.filter(t=>!AC_WIDE.test(t.code)),wide=ok.filter(t=>AC_WIDE.test(t.code));
+  const pool=(nm>=2700||!narrow.length)?(wide.length?wide:ok):narrow;
+  const pick=pool.slice().sort((a,b)=>b.n-a.n)[0];
+  return{pick,opts:ok.slice().sort((a,b)=>(b===pick)-(a===pick)||b.n-a.n)};
 }
 
 /* --- flights --- */
@@ -3105,7 +3173,7 @@ async function plConfirmed(dep,arr){
   for(const r of W){
     const d=r.dests.find(x=>x.icao===arr);if(!d)continue;
     const nums=r.code?vrs.filter(f=>f.icao===r.code):[];
-    const base={seasonal:d.seasonal,ok:true,regional:!r.code||REGIONAL.has(r.code),wname:r.airline,code:r.code||''};
+    const base={seasonal:d.seasonal,ok:true,regional:!r.code||REGIONAL.has(r.code),wname:r.airline,code:r.code||'',title:r.title};
     if(nums.length)nums.slice(0,4).forEach(f=>out.push(Object.assign(f,base,{name:r.airline})));
     else out.push(plFlight('',dep,arr,Object.assign(base,{name:r.airline})));
   }
@@ -3146,8 +3214,8 @@ async function plConnections(dep,arr,max=6){
   for(const o of top){   // attach real flight numbers when the spotter data has them
     const n1=o.a.vrs||(await plDeps(dep)).map(x=>plFlight(x[0],dep,x[1])).find(f=>f.arr===o.hub&&f.icao===o.a.r.code&&plNumOk(f));
     const n2=o.b.vrs||(await plArrs(arr)).map(x=>plFlight(x[0],x[1],arr)).find(f=>f.dep===o.hub&&f.icao===o.b.r.code&&plNumOk(f));
-    o.f1=Object.assign(n1?Object.assign({},n1):plFlight('',dep,o.hub,{code:o.a.r.code||''}),{name:o.a.r.airline,seasonal:o.a.seasonal,leg:1,ok:!o.a.vrs});
-    o.f2=Object.assign(n2?Object.assign({},n2):plFlight('',o.hub,arr,{code:o.b.r.code||''}),{name:o.b.r.airline,seasonal:o.b.seasonal,leg:2,ok:!o.b.vrs});
+    o.f1=Object.assign(n1?Object.assign({},n1):plFlight('',dep,o.hub,{code:o.a.r.code||''}),{name:o.a.r.airline,title:o.a.r.title,seasonal:o.a.seasonal,leg:1,ok:!o.a.vrs});
+    o.f2=Object.assign(n2?Object.assign({},n2):plFlight('',o.hub,arr,{code:o.b.r.code||''}),{name:o.b.r.airline,title:o.b.r.title,seasonal:o.b.seasonal,leg:2,ok:!o.b.vrs});
   }
   return top;
 }
@@ -3165,16 +3233,27 @@ function plRow(f){
   const nm=plDist(f.dep,f.arr),type=plType(nm);
   const status=f.own?'<b class="st amber">YOUR FLIGHT</b>':f.seasonal?'<b class="st amber">SEASONAL</b>':f.ok?'<b class="st green">CONFIRMED</b>':'<b class="st dim">UNCONFIRMED</b>';
   const fn=f.iata||(f.icao&&PL.als[f.icao]&&PL.als[f.icao][1])||f.icao||'---';
-  const sb=`https://dispatch.simbrief.com/options/custom?airline=${encodeURIComponent(f.icao||'')}&fltnum=${encodeURIComponent(f.num||'')}&type=${type}&orig=${f.dep}&dest=${f.arr}`;
+  const sb=plSb(f,type),real=$('pl_type').value==='real';
   const row=document.createElement('div');row.className='bd-row'+(f.regional||f.cargo?' dim':'');
   row.innerHTML=`${plLogo(f)}
     <div class="bd-fl">${plFlap(fn)}</div>
     <div class="bd-to"><div class="bd-city">${f.leg?`<span class="leg">LEG ${f.leg}</span> `:''}${plFlap(f.arr)} <span>${esc(plApName(f.arr))}</span></div>
-      <div class="bd-sub">${esc(f.name)} · from ${f.dep}${nm!=null?' · '+Math.round(nm).toLocaleString()+' nm':''} · fly as ${type}${f.num?'':' · pick any flight number'}${f.regional?' · regional':''}</div></div>
+      <div class="bd-sub">${esc(f.name)} · from ${f.dep}${nm!=null?' · '+Math.round(nm).toLocaleString()+' nm':''}${f.num?'':' · pick any flight number'}${f.regional?' · regional':''}</div><div class="bd-pl">${real?'<span class="pln">✈ finding this airline\'s plane...</span>':'✈ '+esc(type)}</div></div>
     <div class="bd-st">${status}</div>
     <div class="bd-act">${f.cs?`<a class="btn" href="https://www.flightaware.com/live/flight/${encodeURIComponent(f.cs)}" target="_blank" rel="noopener" title="Today's plane and times">Check</a>`:''}<a class="btn primary" href="${sb}" target="_blank" rel="noopener">SimBrief</a></div>`;
   row.querySelector('a.primary').onclick=()=>{$('pl_status').textContent='Generate the flight in SimBrief, import it into MSFS from the World Map, then come back and tap Load in step 2.';};
+  if(real)plFillPlane(row,f,nm).catch(()=>{const p=row.querySelector('.pln');if(p)p.textContent='✈ '+type+' (couldn\'t load this airline\'s fleet)';});
   return row;
+}
+function plSb(f,type){return `https://dispatch.simbrief.com/options/custom?airline=${encodeURIComponent(f.icao||'')}&fltnum=${encodeURIComponent(f.num||'')}&type=${type}&orig=${f.dep}&dest=${f.arr}`;}
+// Fill in the real plane: the airline's own fleet type for a route this long, with its other types in a menu
+async function plFillPlane(row,f,nm){
+  const box=row.querySelector('.bd-pl');if(!box)return;
+  const title=f.title||(f.icao?await wkAirlineTitle(f.icao):null),fleet=await wkFleet(title);
+  const {pick,opts}=plPickPlane(fleet,nm),a=row.querySelector('a.primary');
+  if(!pick){box.innerHTML=`✈ ${esc(plMine(nm))} <span class="muted">(no fleet list found for ${esc(f.name)})</span>`;return;}
+  box.innerHTML=`✈ <select class="plsel">${opts.map(o=>`<option value="${o.code}">${esc(o.name)} (${o.n} in fleet)</option>`).join('')}</select> <span class="plnote">usual for ${esc(f.name.replace(/ Airlines?$/,''))} on a route this long</span>`;
+  const sel=box.querySelector('select');a.href=plSb(f,sel.value);sel.onchange=()=>{a.href=plSb(f,sel.value);};
 }
 function plBoard(title){$('pl_list').innerHTML=`<div class="board"><div class="bd-head"><span>✈ DEPARTURES${title?' · '+esc(title):''}</span><span class="bd-clock">${plClock()}</span></div><div class="bd-cols"><span></span><span>FLIGHT</span><span>TO</span><span>STATUS</span><span></span></div><div class="bd-body"></div></div>`;return $('pl_list').querySelector('.bd-body');}
 function plSection(body,html){const t=document.createElement('div');t.className='bd-sec';t.innerHTML=html;body.appendChild(t);}
@@ -3216,7 +3295,7 @@ async function plFromAirport(dep){   // To left blank: everywhere you can fly no
     for(const r of W)for(const d of r.dests){if(mine&&!favs.has(d.icao))continue;
       const num=r.code&&vrs.find(f=>f.icao===r.code&&f.arr===d.icao);
       const f=num?Object.assign({},num):plFlight('',dep,d.icao,{code:r.code||''});
-      rows.push(Object.assign(f,{name:r.airline,seasonal:d.seasonal,ok:true,regional:!r.code||REGIONAL.has(r.code)}));}
+      rows.push(Object.assign(f,{name:r.airline,title:r.title,seasonal:d.seasonal,ok:true,regional:!r.code||REGIONAL.has(r.code)}));}
     rows.filter(plShow).sort((a,b)=>a.arr.localeCompare(b.arr)||a.name.localeCompare(b.name)).slice(0,80).forEach(f=>{body.appendChild(plRow(f));n++;});
   }
   $('pl_status').textContent=n?`${n} nonstop flight${n>1?'s':''} from ${dep}${mine?' to your airports':''} (checked against Wikipedia). Type a To airport to see one route, with connections.`:
@@ -3239,7 +3318,7 @@ async function plRandom(){
 function plInit(){
   if(HEADLESS||!$('planCard'))return;
   $('pl_favs').innerHTML=FAV_APTS.map(a=>`<option value="${a}">`).join('');
-  $('pl_type').value=SET.planeType||'auto';$('pl_type').onchange=e=>{SET.planeType=e.target.value;saveSet();};
+  $('pl_type').value=SET.planeType&&SET.planeType!=='auto'?SET.planeType:(SET.planeType==='auto'&&SET.planeTypeSet?'auto':'real');$('pl_type').onchange=e=>{SET.planeType=e.target.value;SET.planeTypeSet=true;saveSet();if($('pl_list').innerHTML)$('pl_find').click();};
   $('pl_only').value=SET.planOnly||'mine';$('pl_only').onchange=e=>{SET.planOnly=e.target.value;saveSet();};
   const err=e=>{$('pl_status').textContent='Could not load flight data: '+e.message;};
   $('pl_find').onclick=()=>plFind().catch(err);
