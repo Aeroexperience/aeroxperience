@@ -174,6 +174,8 @@ td input{padding:6px 8px}
 .fl{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
 .fl .who{font-weight:600}.fl .fsub{font-size:12px;color:var(--mute)}.fl .acts{display:flex;gap:6px;flex:none}.fl .acts a,.fl .acts button{font-size:13px;padding:6px 10px}
 .fl.dim{opacity:.55}
+.fl .tail{width:44px;height:44px;flex:none;object-fit:contain;background:#fff;border-radius:10px;padding:4px;box-sizing:border-box}
+.fl span.tail{background:var(--panel2)}
 .pill{display:inline-block;font-size:11px;padding:2px 7px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--mute)}
 </style>
 </head>
@@ -2987,7 +2989,9 @@ function plRender(list,head){
     const nm=plDist(f.dep,f.arr),type=plType(nm),A=PL.aps[f.arr],D=PL.aps[f.dep];
     const row=document.createElement('div');row.className='fl'+(f.regional||f.cargo?' dim':'');
     const sb=`https://dispatch.simbrief.com/options/custom?airline=${encodeURIComponent(f.icao)}&fltnum=${encodeURIComponent(f.num)}&type=${type}&orig=${f.dep}&dest=${f.arr}`;
-    row.innerHTML=`<div><div class="who">${esc(f.name)} ${esc(f.iata)} ${f.cs?`<span class="pill">${esc(f.cs)}</span>`:""}</div>
+    const code=f.icao&&PL.als[f.icao]&&PL.als[f.icao][1];
+    const logo=code?`<img class="tail" alt="" loading="lazy" src="https://images.kiwi.com/airlines/128/${encodeURIComponent(code)}.png" data-alt="https://pics.avs.io/120/120/${encodeURIComponent(code)}@2x.png" onerror="if(this.dataset.alt){this.src=this.dataset.alt;this.dataset.alt='';}else this.style.visibility='hidden'">`:'<span class="tail"></span>';
+    row.innerHTML=`${logo}<div style="flex:1;min-width:0"><div class="who">${esc(f.name)} ${esc(f.iata)} ${f.cs?`<span class="pill">${esc(f.cs)}</span>`:""}</div>
       <div class="fsub">${f.dep} ${esc(D?D[0]:'')} → ${f.arr} ${esc(A?A[0]:'')}${nm!=null?' · '+Math.round(nm).toLocaleString()+' nm':''} · fly it as ${type}${f.regional?' · usually a regional jet':''}${f.cargo?' · cargo':''}</div></div>
       <div class="acts">${f.cs?`<a class="btn" href="https://www.flightaware.com/live/flight/${encodeURIComponent(f.cs)}" target="_blank" rel="noopener" title="See today's plane and times">Check</a>`:''}
       <a class="btn primary" href="${sb}" target="_blank" rel="noopener">Plan in SimBrief</a></div>`;
