@@ -24,6 +24,8 @@ textarea{min-height:90px;font-family:ui-monospace,Menlo,monospace;font-size:12px
 button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:10px;padding:10px 14px}
 button.primary{background:var(--amber);color:#1a1200;border-color:var(--amber);font-weight:700}
 button:disabled{opacity:.5}
+a.btn{display:inline-block;text-decoration:none;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:10px;padding:10px 14px}
+a.btn.primary{background:var(--amber);color:#1a1200;border-color:var(--amber);font-weight:700}
 .muted{color:var(--mute);font-size:13px}
 .err{color:var(--red);font-size:14px}
 .ok{color:var(--green)}
@@ -169,6 +171,9 @@ a{color:var(--blue)}
 table{width:100%;border-collapse:collapse;font-size:14px}
 td{padding:4px 4px;border-bottom:1px solid var(--line)}
 td input{padding:6px 8px}
+.fl{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
+.fl .who{font-weight:600}.fl .fsub{font-size:12px;color:var(--mute)}.fl .acts{display:flex;gap:6px;flex:none}.fl .acts a,.fl .acts button{font-size:13px;padding:6px 10px}
+.fl.dim{opacity:.55}
 .pill{display:inline-block;font-size:11px;padding:2px 7px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--mute)}
 </style>
 </head>
@@ -181,8 +186,28 @@ td input{padding:6px 8px}
 
 <!-- ============ SETUP ============ -->
 <section id="setup">
+  <div class="card" id="planCard">
+    <h2>1. Pick a real flight</h2>
+    <p class="muted">Type where you're flying from and to, or let Squawk surprise you. It shows real airline flights on that route, then opens SimBrief with everything filled in.</p>
+    <div class="grid">
+      <div><label for="pl_dep">From</label><input id="pl_dep" list="pl_favs" placeholder="KCLT" autocomplete="off" style="text-transform:uppercase"></div>
+      <div><label for="pl_arr">To (blank = anywhere)</label><input id="pl_arr" list="pl_favs" placeholder="KJFK" autocomplete="off" style="text-transform:uppercase"></div>
+      <div><label for="pl_type">Your plane</label><select id="pl_type">
+        <option value="auto">Auto (777 long-haul, A320 family short)</option>
+        <option value="B77W">Boeing 777-300ER</option><option value="B772">Boeing 777-200</option><option value="B77L">Boeing 777-200LR</option>
+        <option value="A20N">Airbus A320neo</option><option value="A320">Airbus A320</option><option value="A21N">Airbus A321neo</option><option value="A321">Airbus A321</option><option value="A319">Airbus A319</option>
+        <option value="A339">Airbus A330-900</option><option value="A333">Airbus A330-300</option><option value="A359">Airbus A350-900</option><option value="A35K">Airbus A350-1000</option><option value="A388">Airbus A380</option></select></div>
+      <div><label for="pl_only">Show</label><select id="pl_only"><option value="mine">My airports only (handcrafted + KCLT)</option><option value="all">Any airport</option></select></div>
+    </div>
+    <datalist id="pl_favs"></datalist>
+    <div class="row" style="margin-top:10px"><button id="pl_find" class="primary">Find real flights</button><button id="pl_rand">Surprise me</button></div>
+    <label style="display:flex;gap:8px;align-items:center;margin:8px 0 0"><input id="pl_hide" type="checkbox" checked style="width:auto"> Hide regional jets and cargo</label>
+    <div id="pl_status" class="muted" style="margin-top:8px"></div>
+    <div id="pl_list" style="margin-top:6px"></div>
+  </div>
+
   <div class="card">
-    <h2>1. Load your SimBrief flight</h2>
+    <h2>2. Load your SimBrief flight</h2>
     <p class="muted">Plan the flight on simbrief.com and import that same plan into MSFS 2024 with the SimBrief button on the World Map. Then the sim and this app fly the same route.</p>
     <label for="sbUser">SimBrief username or Pilot ID</label>
     <div class="row"><input id="sbUser" placeholder="e.g. samarth" autocomplete="off"><button id="sbLoad" class="primary" style="flex:none">Load</button></div>
@@ -194,7 +219,7 @@ td input{padding:6px 8px}
     </div>
   </div>
 
-  <details class="card">
+  <details class="card hidden">
     <summary>Or paste a route</summary>
     <p class="muted">Copy the route from SimBrief (or any flight plan) and paste it here. It should start with your departure airport and runway and end with your arrival, like <code>KSAN/27 N0497F330 ZZOOO4 MTBAL ... NUGR1H EGLL/09L</code>.</p>
     <textarea id="rt_route" placeholder="KSAN/27 N0497F330 ZZOOO4 MTBAL DCT ... EGLL/09L"></textarea>
@@ -205,7 +230,7 @@ td input{padding:6px 8px}
     <button id="rt_go" class="primary" style="margin-top:10px;width:100%">Load route</button>
     <div id="rt_err" class="err" style="margin-top:6px"></div>
   </details>
-  <details class="card">
+  <details class="card hidden">
     <summary>Or enter the flight by hand</summary>
       <div class="grid">
         <div><label>Callsign</label><input id="m_cs" placeholder="DAL123 or N123AB"></div>
@@ -2932,6 +2957,86 @@ function noteAssigned(t){
    FIR / center boundaries (data/firs.json, from the VATSpy Data Project, CC BY-SA 4.0).
    While you cruise, Squawk hands you to whichever center or oceanic area you are actually in. */
 const FIRS={d:null,loading:null};
+/* ---------- Flight planner ----------
+   Real flight numbers come from Virtual Radar Server's route database (CC0, built by plane spotters
+   from live ADS-B and ACARS; data/flights, rebuilt with tools/make_routes.py). It says which airline
+   flights fly a route, not what plane they use today, so each flight links to FlightAware to check. */
+const FAV_APTS=['KCLT','KASE','KTEX','KJFK','KLAX','KEB','KMCO','KSEA','KSEZ','CYTZ','CZST','LXGB','EIDL','LFLJ','LFPG','LOWI','LPMA','YSSY','NZQN','CAMA','RJTT','VQPR','VNLK','SBRJ','SPGL','SEQM','TNCS','TFFJ','MRSN','MHTG','HUEN'];
+const REGIONAL=new Set('CHQ EDV RPA SKW ENY PDT JIA ASH GJS QXE CPZ ASQ AWI RSP UCA JZA SKV ENT CFE BCY KLC DLA CYL HOP NOS LOG EZE LOF AIP UJC MES TCF'.split(' '));
+const CARGO=new Set('FDX UPS GTI CLX ABW BOX CKS ABX ATN DHK DHL BCS NCA CAO PAC KYE MPH GEC AJT SQC CKK TAY LCO WGN SRR NPT FPO MSX ICV BDA'.split(' '));
+const DEFUNCT=new Set('AWE USA COA NWA TRS VRD BER MON AZA JKK WOW TCW GWI BMI FLE AMT ATA MXA UPA'.split(' '));
+const PL={aps:null,als:null,dep:{}};
+async function plData(){
+  if(!PL.aps){const [a,b]=await Promise.all([fetch('data/flights/airports.json').then(r=>r.json()),fetch('data/flights/airlines.json').then(r=>r.json())]);PL.aps=a;PL.als=b;}
+}
+async function plDeps(icao){
+  if(PL.dep[icao])return PL.dep[icao];
+  try{const r=await fetch('data/flights/dep/'+icao+'.json');PL.dep[icao]=r.ok?await r.json():[];}catch(e){PL.dep[icao]=[];}
+  return PL.dep[icao];
+}
+function plDist(a,b){const A=PL.aps[a],B=PL.aps[b];if(!A||!B)return null;return hav({lat:A[1],lon:A[2]},{lat:B[1],lon:B[2]})/1852;}
+function plType(nm){const t=$('pl_type').value;if(t!=='auto')return t;return nm==null?'A20N':nm>2600?'B77W':nm>1500?'A21N':'A20N';}
+function plFlight(cs,dep,arr){
+  const m=/^([A-Z]{3})(\d+[A-Z]?)$/.exec(cs);const al=m?PL.als[m[1]]:null;
+  return{cs,dep,arr,icao:m?m[1]:'',num:m?m[2]:cs,name:al?al[0]:(m?m[1]:'Private'),iata:al&&al[1]?al[1]+(m?m[2]:''):cs,
+    regional:m&&REGIONAL.has(m[1]),cargo:m&&CARGO.has(m[1]),gone:m&&DEFUNCT.has(m[1])};
+}
+function plRender(list,head){
+  const box=$('pl_list');box.innerHTML='';$('pl_status').textContent=head;
+  for(const f of list){
+    const nm=plDist(f.dep,f.arr),type=plType(nm),A=PL.aps[f.arr],D=PL.aps[f.dep];
+    const row=document.createElement('div');row.className='fl'+(f.regional||f.cargo?' dim':'');
+    const sb=`https://dispatch.simbrief.com/options/custom?airline=${encodeURIComponent(f.icao)}&fltnum=${encodeURIComponent(f.num)}&type=${type}&orig=${f.dep}&dest=${f.arr}`;
+    row.innerHTML=`<div><div class="who">${esc(f.name)} ${esc(f.iata)} ${f.cs?`<span class="pill">${esc(f.cs)}</span>`:""}</div>
+      <div class="fsub">${f.dep} ${esc(D?D[0]:'')} → ${f.arr} ${esc(A?A[0]:'')}${nm!=null?' · '+Math.round(nm).toLocaleString()+' nm':''} · fly it as ${type}${f.regional?' · usually a regional jet':''}${f.cargo?' · cargo':''}</div></div>
+      <div class="acts">${f.cs?`<a class="btn" href="https://www.flightaware.com/live/flight/${encodeURIComponent(f.cs)}" target="_blank" rel="noopener" title="See today's plane and times">Check</a>`:''}
+      <a class="btn primary" href="${sb}" target="_blank" rel="noopener">Plan in SimBrief</a></div>`;
+    row.querySelector('a.primary').onclick=()=>{$('pl_status').textContent=`Generate the flight in SimBrief, import it into MSFS from the World Map, then come back and tap Load in step 2.`;};
+    box.appendChild(row);
+  }
+}
+function plKeep(f){return !f.gone&&!($('pl_hide').checked&&(f.regional||f.cargo));}
+async function plFind(){
+  const dep=$('pl_dep').value.trim().toUpperCase(),arr=$('pl_arr').value.trim().toUpperCase();
+  if(!/^[A-Z0-9]{4}$/.test(dep)){$('pl_status').textContent='Type a 4-letter departure code, like KCLT.';return;}
+  $('pl_status').textContent='Looking up flights...';$('pl_list').innerHTML='';
+  await plData();const all=await plDeps(dep);
+  const mine=$('pl_only').value==='mine',favs=new Set(FAV_APTS);
+  let list=all.filter(x=>arr?x[1]===arr:(!mine||favs.has(x[1]))).map(x=>plFlight(x[0],dep,x[1])).filter(plKeep);
+  if(!list.length){
+    const why=arr?`No airline flights found from ${dep} to ${arr}`:(all.length?`No airline flights from ${dep} to your airports`:`No airline flights found from ${dep}`);
+    $('pl_status').textContent=why+(arr?'. Small airstrips usually have none. You can still plan it in SimBrief with your own callsign.':all.length?'. Try "Any airport".':'. Small airstrips usually have none. Type a destination to plan it with your own callsign.');
+    if(arr)plRender([{cs:'',dep,arr,icao:'',num:'',name:'Your own flight',iata:''}],$('pl_status').textContent);
+    return;
+  }
+  list.sort((a,b)=>a.arr.localeCompare(b.arr)||a.name.localeCompare(b.name)||(+a.num||0)-(+b.num||0));
+  const shown=list.slice(0,60);
+  plRender(shown,`${list.length} real flight${list.length>1?'s':''}${arr?' from '+dep+' to '+arr:' from '+dep+(mine?' to your airports':'')}${list.length>60?' (showing 60)':''}. Tap Check to see today's plane and times on FlightAware.`);
+}
+async function plRandom(){
+  $('pl_status').textContent='Picking a flight...';$('pl_list').innerHTML='';await plData();
+  const typed=$('pl_dep').value.trim().toUpperCase(),mine=$('pl_only').value==='mine',favs=new Set(FAV_APTS);
+  const deps=/^[A-Z0-9]{4}$/.test(typed)?[typed]:FAV_APTS.slice().sort(()=>Math.random()-0.5);
+  for(const dep of deps){
+    const all=(await plDeps(dep)).filter(x=>!mine||favs.has(x[1])).map(x=>plFlight(x[0],dep,x[1])).filter(f=>plKeep(f)&&f.icao);
+    if(!all.length)continue;
+    const pick=all[Math.floor(Math.random()*all.length)];
+    $('pl_dep').value=dep;$('pl_arr').value=pick.arr;
+    const same=all.filter(f=>f.arr===pick.arr&&f.cs!==pick.cs).slice(0,5);
+    plRender([pick,...same],`How about ${pick.name} ${pick.iata}, ${dep} to ${pick.arr}?${same.length?' Other flights on the same route are below it.':''}`);
+    return;
+  }
+  $('pl_status').textContent='No airline flights found between your airports from there. Try "Any airport".';
+}
+function plInit(){
+  if(HEADLESS||!$('planCard'))return;
+  $('pl_favs').innerHTML=FAV_APTS.map(a=>`<option value="${a}">`).join('');
+  $('pl_type').value=SET.planeType||'auto';$('pl_type').onchange=e=>{SET.planeType=e.target.value;saveSet();};
+  $('pl_only').value=SET.planOnly||'mine';$('pl_only').onchange=e=>{SET.planOnly=e.target.value;saveSet();};
+  $('pl_find').onclick=()=>plFind().catch(e=>$('pl_status').textContent='Could not load flight data: '+e.message);
+  $('pl_rand').onclick=()=>plRandom().catch(e=>$('pl_status').textContent='Could not load flight data: '+e.message);
+  for(const id of ['pl_dep','pl_arr'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter')$('pl_find').click();});
+}
 function firLoad(){if(FIRS.d)return Promise.resolve(FIRS.d);if(!FIRS.loading)FIRS.loading=fetch('data/firs.json').then(r=>r.json()).then(j=>FIRS.d=j.f).catch(()=>{FIRS.loading=null;return null;});return FIRS.loading;}
 function inRing(x,y,r){let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const xi=r[i][0],yi=r[i][1],xj=r[j][0],yj=r[j][1];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))c=!c;}return c;}
 function firAt(lat,lon){
@@ -3411,6 +3516,7 @@ function init(){
   initLog();
   if(typeof speechSynthesis!=='undefined'){loadVoices();speechSynthesis.onvoiceschanged=()=>{loadVoices();assignVoices();voicesNote();};}
   // simbrief
+  plInit();
   $('sbLoad').onclick=async()=>{
     unlockAudio();
     const u=$('sbUser').value.trim();if(!u){$('sbStatus').textContent='Type your SimBrief username first.';return;}
