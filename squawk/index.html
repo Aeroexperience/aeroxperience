@@ -174,6 +174,7 @@ td input{padding:6px 8px}
 .fl{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
 .fl .who{font-weight:600}.fl .fsub{font-size:12px;color:var(--mute)}.fl .acts{display:flex;gap:6px;flex:none}.fl .acts a,.fl .acts button{font-size:13px;padding:6px 10px}
 .fl.dim{opacity:.55}
+.flhead{margin:14px 0 2px;font-size:13px;color:var(--amber)}
 .fl .tail{width:44px;height:44px;flex:none;object-fit:contain;background:#fff;border-radius:10px;padding:4px;box-sizing:border-box}
 .fl span.tail{background:var(--panel2)}
 .pill{display:inline-block;font-size:11px;padding:2px 7px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--mute)}
@@ -2966,7 +2967,8 @@ const FIRS={d:null,loading:null};
 const FAV_APTS=['KCLT','KASE','KTEX','KJFK','KLAX','KEB','KMCO','KSEA','KSEZ','CYTZ','CZST','LXGB','EIDL','LFLJ','LFPG','LOWI','LPMA','YSSY','NZQN','CAMA','RJTT','VQPR','VNLK','SBRJ','SPGL','SEQM','TNCS','TFFJ','MRSN','MHTG','HUEN'];
 const REGIONAL=new Set('CHQ EDV RPA SKW ENY PDT JIA ASH GJS QXE CPZ ASQ AWI RSP UCA JZA SKV ENT CFE BCY KLC DLA CYL HOP NOS LOG EZE LOF AIP UJC MES TCF'.split(' '));
 const CARGO=new Set('FDX UPS GTI CLX ABW BOX CKS ABX ATN DHK DHL BCS NCA CAO PAC KYE MPH GEC AJT SQC CKK TAY LCO WGN SRR NPT FPO MSX ICV BDA'.split(' '));
-const DEFUNCT=new Set('AWE USA COA NWA TRS VRD BER MON AZA JKK WOW TCW GWI BMI FLE AMT ATA MXA UPA'.split(' '));
+const DEFUNCT=new Set('AWE USA COA NWA TRS VRD BER MON AZA JKK WOW TCW GWI BMI FLE AMT ATA MXA UPA HHI NLY GMI CIM'.split(' '));
+const LEISURE=new Set('CFG OCN TUI TOM TFL JAF EXS JAI EDW SXS PGT NOS BCS? CAI MBU TVS SWG ENT? CXI FHY? TCX? CTN? TAY?'.split(' ').filter(c=>!/\?/.test(c)));
 const PL={aps:null,als:null,dep:{}};
 async function plData(){
   if(!PL.aps){const [a,b]=await Promise.all([fetch('data/flights/airports.json').then(r=>r.json()),fetch('data/flights/airlines.json').then(r=>r.json())]);PL.aps=a;PL.als=b;}
@@ -2981,25 +2983,70 @@ function plType(nm){const t=$('pl_type').value;if(t!=='auto')return t;return nm=
 function plFlight(cs,dep,arr){
   const m=/^([A-Z]{3})(\d+[A-Z]?)$/.exec(cs);const al=m?PL.als[m[1]]:null;
   return{cs,dep,arr,icao:m?m[1]:'',num:m?m[2]:cs,name:al?al[0]:(m?m[1]:'Private'),iata:al&&al[1]?al[1]+(m?m[2]:''):cs,
-    regional:m&&REGIONAL.has(m[1]),cargo:m&&CARGO.has(m[1]),gone:m&&DEFUNCT.has(m[1])};
+    regional:m&&REGIONAL.has(m[1]),leisure:m&&LEISURE.has(m[1]),cargo:m&&CARGO.has(m[1]),gone:m&&DEFUNCT.has(m[1])};
 }
-function plRender(list,head){
-  const box=$('pl_list');box.innerHTML='';$('pl_status').textContent=head;
+function plRender(list,head,append,title){
+  const box=$('pl_list');if(!append)box.innerHTML='';if(head!=null)$('pl_status').textContent=head;
+  if(title){const t=document.createElement('div');t.className='flhead';t.innerHTML=title;box.appendChild(t);}
   for(const f of list){
     const nm=plDist(f.dep,f.arr),type=plType(nm),A=PL.aps[f.arr],D=PL.aps[f.dep];
     const row=document.createElement('div');row.className='fl'+(f.regional||f.cargo?' dim':'');
     const sb=`https://dispatch.simbrief.com/options/custom?airline=${encodeURIComponent(f.icao)}&fltnum=${encodeURIComponent(f.num)}&type=${type}&orig=${f.dep}&dest=${f.arr}`;
     const code=f.icao&&PL.als[f.icao]&&PL.als[f.icao][1];
     const logo=code?`<img class="tail" alt="" loading="lazy" src="https://images.kiwi.com/airlines/128/${encodeURIComponent(code)}.png" data-alt="https://pics.avs.io/120/120/${encodeURIComponent(code)}@2x.png" onerror="if(this.dataset.alt){this.src=this.dataset.alt;this.dataset.alt='';}else this.style.visibility='hidden'">`:'<span class="tail"></span>';
-    row.innerHTML=`${logo}<div style="flex:1;min-width:0"><div class="who">${esc(f.name)} ${esc(f.iata)} ${f.cs?`<span class="pill">${esc(f.cs)}</span>`:""}</div>
-      <div class="fsub">${f.dep} ${esc(D?D[0]:'')} → ${f.arr} ${esc(A?A[0]:'')}${nm!=null?' · '+Math.round(nm).toLocaleString()+' nm':''} · fly it as ${type}${f.regional?' · usually a regional jet':''}${f.cargo?' · cargo':''}</div></div>
+    row.innerHTML=`${logo}<div style="flex:1;min-width:0"><div class="who">${f.leg?`<span class="pill">Leg ${f.leg}</span> `:''}${esc(f.name)} ${esc(f.iata)} ${f.cs?`<span class="pill">${esc(f.cs)}</span>`:""}</div>
+      <div class="fsub">${f.dep} ${esc(D?D[0]:'')} → ${f.arr} ${esc(A?A[0]:'')}${nm!=null?' · '+Math.round(nm).toLocaleString()+' nm':''} · fly it as ${type}${f.regional?' · usually a regional jet':''}${f.leisure?' · holiday airline, may only fly some seasons':''}${f.cargo?' · cargo':''}</div></div>
       <div class="acts">${f.cs?`<a class="btn" href="https://www.flightaware.com/live/flight/${encodeURIComponent(f.cs)}" target="_blank" rel="noopener" title="See today's plane and times">Check</a>`:''}
       <a class="btn primary" href="${sb}" target="_blank" rel="noopener">Plan in SimBrief</a></div>`;
     row.querySelector('a.primary').onclick=()=>{$('pl_status').textContent=`Generate the flight in SimBrief, import it into MSFS from the World Map, then come back and tap Load in step 2.`;};
     box.appendChild(row);
   }
 }
-function plKeep(f){return !f.gone&&!($('pl_hide').checked&&(f.regional||f.cargo));}
+// Only real flight numbers (AAL1221), not ATC-only callsigns like DLH59W, and no defunct airlines
+function plKeep(f){return !!f.icao&&/^[A-Z]{3}\d{1,4}$/.test(f.cs)&&!f.gone&&!($('pl_hide').checked&&(f.regional||f.cargo));}
+const ALLY={star:'DLH UAL ACA SWR AUA TAP LOT THY ANA SIA AIC EVA THA CCA AAR ETH SAA AVA CMP MSR ASL CTN AEE BEL ANZ SHZ',
+  oneworld:'AAL BAW IBE QFA CPA JAL QTR FIN RJA MAS ASA RAM FJI SRK ALK EIN? VLG? AEA? LAN TAM',
+  skyteam:'DAL AFR KLM KAL CES AMX ITY VIR SVA GIA MEA TAR KQA ARG CAL SAS CXA VIR AEA XAX'};
+const ALLY_OF={};for(const[k,v] of Object.entries(ALLY))for(const c of v.split(' '))if(!/\?/.test(c))ALLY_OF[c]=k;
+async function plArrs(icao){
+  PL.arr=PL.arr||{};if(PL.arr[icao])return PL.arr[icao];
+  try{const r=await fetch('data/flights/arr/'+icao+'.json');PL.arr[icao]=r.ok?await r.json():[];}catch(e){PL.arr[icao]=[];}
+  return PL.arr[icao];
+}
+// One-stop trips, like Google Flights: hubs you can fly to from dep that also have flights to arr.
+// Ranked by same airline, then same alliance, then the shortest detour.
+async function plConnections(dep,arr,max=6){
+  const out=(await plDeps(dep)).map(x=>plFlight(x[0],dep,x[1])).filter(plKeep);
+  const inn=(await plArrs(arr)).map(x=>plFlight(x[0],x[1],arr)).filter(plKeep);
+  const direct=plDist(dep,arr)||0,byHub={};
+  for(const a of out)if(a.arr!==arr)(byHub[a.arr]=byHub[a.arr]||{a:[],b:[]}).a.push(a);
+  for(const b of inn)if(byHub[b.dep])byHub[b.dep].b.push(b);
+  const opts=[];
+  for(const[hub,g] of Object.entries(byHub)){
+    if(!g.b.length)continue;
+    const d1=plDist(dep,hub),d2=plDist(hub,arr);if(d1==null||d2==null)continue;
+    const tot=d1+d2;if(direct&&tot>direct*1.7+150)continue;
+    let best=null;
+    for(const a of g.a)for(const b of g.b){
+      const sc=(a.icao===b.icao?0:ALLY_OF[a.icao]&&ALLY_OF[a.icao]===ALLY_OF[b.icao]?1:2.5)+(direct?(tot/direct-1)*3:0);
+      if(!best||sc<best.sc)best={a,b,sc,hub,tot};
+    }
+    if(best)opts.push(best);
+  }
+  return opts.sort((x,y)=>x.sc-y.sc).slice(0,max);
+}
+async function plShowConnections(dep,arr,head,append){
+  const opts=await plConnections(dep,arr);
+  if(!opts.length){if(!append){$('pl_status').textContent=head||`No airline flights found from ${dep} to ${arr}, direct or with one stop. You can still plan it in SimBrief with your own callsign.`;plRender([{cs:'',dep,arr,icao:'',num:'',name:'Your own flight',iata:''}],null);}return 0;}
+  if(head!=null)$('pl_status').textContent=head;
+  if(!append)$('pl_list').innerHTML='';
+  for(const o of opts){
+    const H=PL.aps[o.hub],same=o.a.icao===o.b.icao;
+    plRender([Object.assign({},o.a,{leg:1}),Object.assign({},o.b,{leg:2})],null,true,
+      `1 stop via <b>${o.hub}</b> ${esc(H?H[0]:'')} · ${Math.round(o.tot).toLocaleString()} nm total${same?' · same airline':ALLY_OF[o.a.icao]&&ALLY_OF[o.a.icao]===ALLY_OF[o.b.icao]?' · '+ALLY_OF[o.a.icao]+' partners':''}`);
+  }
+  return opts.length;
+}
 async function plFind(){
   const dep=$('pl_dep').value.trim().toUpperCase(),arr=$('pl_arr').value.trim().toUpperCase();
   if(!/^[A-Z0-9]{4}$/.test(dep)){$('pl_status').textContent='Type a 4-letter departure code, like KCLT.';return;}
@@ -3007,6 +3054,11 @@ async function plFind(){
   await plData();const all=await plDeps(dep);
   const mine=$('pl_only').value==='mine',favs=new Set(FAV_APTS);
   let list=all.filter(x=>arr?x[1]===arr:(!mine||favs.has(x[1]))).map(x=>plFlight(x[0],dep,x[1])).filter(plKeep);
+  if(!list.length&&arr){
+    $('pl_status').textContent='No direct flights. Looking for connections...';
+    await plShowConnections(dep,arr,`No direct flights from ${dep} to ${arr}. Here are real one-stop trips. Fly leg 1, then leg 2 as a separate flight.`);
+    return;
+  }
   if(!list.length){
     const why=arr?`No airline flights found from ${dep} to ${arr}`:(all.length?`No airline flights from ${dep} to your airports`:`No airline flights found from ${dep}`);
     $('pl_status').textContent=why+(arr?'. Small airstrips usually have none. You can still plan it in SimBrief with your own callsign.':all.length?'. Try "Any airport".':'. Small airstrips usually have none. Type a destination to plan it with your own callsign.');
@@ -3015,7 +3067,8 @@ async function plFind(){
   }
   list.sort((a,b)=>a.arr.localeCompare(b.arr)||a.name.localeCompare(b.name)||(+a.num||0)-(+b.num||0));
   const shown=list.slice(0,60);
-  plRender(shown,`${list.length} real flight${list.length>1?'s':''}${arr?' from '+dep+' to '+arr:' from '+dep+(mine?' to your airports':'')}${list.length>60?' (showing 60)':''}. Tap Check to see today's plane and times on FlightAware.`);
+  plRender(shown,`${list.length} real flight${list.length>1?'s':''}${arr?' from '+dep+' to '+arr:' from '+dep+(mine?' to your airports':'')}${list.length>60?' (showing 60)':''}. Tap Check to see today's plane and times on FlightAware.`,false,arr?'Direct':null);
+  if(arr&&list.length<=4)await plShowConnections(dep,arr,null,true);   // few direct flights (maybe seasonal): show connections too
 }
 async function plRandom(){
   $('pl_status').textContent='Picking a flight...';$('pl_list').innerHTML='';await plData();

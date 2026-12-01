@@ -7,20 +7,21 @@ Output:
   flights/airports.json   ICAO -> [name, lat, lon, iata]  (only airports that have routes)
   flights/airlines.json   ICAO -> [name, iata]
   flights/dep/KCLT.json   every flight seen leaving that airport: [["AAL1221","KJFK"], ...]
+  flights/arr/LPMA.json   every flight seen arriving there: [["TAP1689","LPPT"], ...] (for connections)
 Multi-stop flights (A-B-C) are split into legs A-B and B-C under the same flight number.
 """
 import csv, glob, json, os, sys
 from collections import defaultdict
 
 src, out = sys.argv[1], sys.argv[2]
-os.makedirs(out + '/dep', exist_ok=True)
+os.makedirs(out + '/dep', exist_ok=True); os.makedirs(out + '/arr', exist_ok=True)
 
 def rows(pattern):
     for f in sorted(glob.glob(pattern)):
         with open(f, encoding='utf-8-sig', newline='') as fh:
             yield from csv.DictReader(fh)
 
-dep = defaultdict(list); seen = set(); used = set()
+dep = defaultdict(list); arr = defaultdict(list); seen = set(); used = set()
 for r in rows(src + '/routes/schema-01/*/*.csv'):
     cs = (r.get('Callsign') or '').strip().upper()
     codes = [c.strip().upper() for c in (r.get('AirportCodes') or '').split('-') if c.strip()]
@@ -29,11 +30,12 @@ for r in rows(src + '/routes/schema-01/*/*.csv'):
         if len(a) != 4 or len(b) != 4 or a == b: continue
         k = (cs, a, b)
         if k in seen: continue
-        seen.add(k); dep[a].append([cs, b]); used.update((a, b))
+        seen.add(k); dep[a].append([cs, b]); arr[b].append([cs, a]); used.update((a, b))
 
-for a, lst in dep.items():
-    if not a.isalnum(): continue
-    with open(f'{out}/dep/{a}.json', 'w') as fh: json.dump(sorted(lst, key=lambda x: (x[1], x[0])), fh, separators=(',', ':'))
+for folder, idx in (('dep', dep), ('arr', arr)):
+    for a, lst in idx.items():
+        if not a.isalnum(): continue
+        with open(f'{out}/{folder}/{a}.json', 'w') as fh: json.dump(sorted(lst, key=lambda x: (x[1], x[0])), fh, separators=(',', ':'))
 
 aps = {}
 for r in rows(src + '/airports/schema-01/*/*.csv'):
