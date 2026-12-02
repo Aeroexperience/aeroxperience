@@ -1964,7 +1964,11 @@ function pilotSay(text,opts){
   if(RX.radio.test(n))return atc(S.cur,M(P_cs(),', ',fac.name,', ',fac.style==='faa'?'loud and clear.':{t:'readability 5.',s:'readability fife.'}));
   if(RX.again.test(n)&&S.last)return atc(S.last.key,S.last.msg);
   if(RX.mayday.test(n))return emergency(n);
-  if(!S.f.emergency&&aiReady()&&!(opts&&opts.copilot)&&looksLikeQuestion(text.toLowerCase(),n)){aiAnswer(text,'a question').then(ok=>{if(!ok)unknown(n,text);});return;}
+  // A request or question is not a wrong readback: answer it (AI if you have a key, else the built-in rules)
+  if(!S.f.emergency&&!(opts&&opts.copilot)&&(looksLikeRequest(n)||looksLikeQuestion(text.toLowerCase(),n))){
+    if(aiReady()){aiAnswer(text,looksLikeRequest(n)?'a request':'a question').then(ok=>{if(!ok&&!codedRequest(n))unknown(n,text);});return;}
+    if(codedRequest(n))return;
+  }
   if(S.f.emergency)return emergencyFollow();
   if(S.pending){
     if(RX.unable.test(n)){S.pending=null;atc(S.cur,M(P_cs(),', roger. Advise when able.'));ui.render();return;}
@@ -2316,6 +2320,8 @@ try{CL.key=JSON.parse(localStorage.getItem('squawk.claude')||'{}').key||'';}catc
 function saveCl(){try{localStorage.setItem('squawk.claude',JSON.stringify({key:CL.key}));}catch(e){}}
 function aiReady(){return SET.ai&&(!!CL.key||!!CAP.sample);}
 const AIH=[];function aiLog(who,t){AIH.push(who+': '+t);if(AIH.length>12)AIH.shift();}
+const REQ_RX=/\b(request|requesting|req|can (we|i)|could (we|i)|may we|would like|we'd like|we would like|like to (get|have)|need (a|some|to|another|more)|is it possible|any chance|instead of)\b/;
+function looksLikeRequest(n){return REQ_RX.test(n);}
 const QRX=/^(what|whats|which|where|when|why|how|who|can|could|would|will|should|do|does|did|is|are|am|any|remind)\b|\?$|\b(remind me|again\?)/;
 function looksLikeQuestion(raw,n){return !/^say again/.test(n)&&(QRX.test(n)||/\?\s*$/.test(raw));}
 function aiContext(){
@@ -2327,13 +2333,14 @@ function aiContext(){
     `Aircraft: callsign ${S.csInfo.t} (spoken "${S.csInfo.s}"), type ${p.type||'unknown'}.`,
     `Flight plan: ${p.dep.icao} (${p.dep.name||''}) runway ${p.dep.rwy}${p.sid?', SID '+p.sid:''} to ${p.arr.icao} (${p.arr.name||''}) runway ${p.arr.rwy}${p.star?', STAR '+p.star:''}. Filed cruise ${P_alt(p.cruise,TA('dep')).t}. Route: ${p.route||'direct'}. Squawk code ${S.squawk||'not assigned'}.`,
     `Departure weather: ${md('dep')}. ATIS ${S.atis.dep||'-'}. Arrival weather: ${md('arr')}. ATIS ${S.atis.arr||'-'}. Approach in use: ${apTypeT()} runway ${p.arr.rwy}.`,
+    `Runways at ${p.dep.icao}: ${[...new Set(rwyEnds('dep').map(e=>e.id))].join(', ')||'unknown'}. Runways at ${p.arr.icao}: ${[...new Set(rwyEnds('arr').map(e=>e.id))].join(', ')||'unknown'}.`,
     `Right now: ${PH[S.phase]||S.phase}. Assigned altitude: ${A?P_alt(A.ft,TA(S.f.desc?'arr':'dep')).t:'none'}.`+(d?` Live data: ${Math.round(d.alt)} ft, ${Math.round(d.gs)} kt ground speed, track ${Math.round(d.trk||0)}, ${simDist('arr')!=null?Math.round(simDist('arr'))+' nm from '+p.arr.icao:''}.`:''),
     S.pending?`You are waiting for the pilot to read back: "${S.pending.rb}".`:'',
     `Recent radio (oldest first):\n${AIH.join('\n')}`
   ].filter(Boolean).join('\n');
 }
 // Gemini keys start with "AIza" (free tier at aistudio.google.com). Anything else is treated as a Claude key.
-function aiProvider(){return /^AIza/.test(CL.key)?'gemini':'claude';}
+function aiProvider(){return /^sk-ant-/.test(CL.key)?'claude':'gemini';}   // Google keys start with AIza or AQ.
 const GEM_MODELS=['gemini-flash-lite-latest','gemini-flash-latest'];
 async function askGemini(sys,user,ctl){
   let last;
@@ -2364,7 +2371,9 @@ async function aiAnswer(text,why){
   const sysP=`You are a real, busy air traffic controller talking on the radio in a flight simulator. Stay in character. Use ONLY the facts below; never invent runways, frequencies, or clearances that contradict them.
 ${aiContext()}
 Rules: answer in one or two short radio transmissions, like a real controller. Start with the callsign (you may shorten it the way US controllers do). Answer the pilot's actual question directly (runway, weather, altimeter, distance, frequency, what to expect, traffic, ride reports, etc.). You may approve or deny reasonable requests within your authority (direct to a fix on the route, a different altitude, a deviation for weather) the way a real controller would; otherwise "unable" with a short reason. Don't hand the pilot to another controller. If the pilot is not talking about flying, say "say again" or keep it short and professional. No emojis.
-Reply with ONLY JSON: {"text":"reply with numbers as digits","spoken":"the same reply with numbers as radio words: digits one at a time, 9 as niner, flight levels as 'flight level three four zero', altitudes like 'one one thousand'"}`;
+If you approve a runway change, set action to {"runway":"01R","side":"dep" or "arr"}; otherwise action is null. Only approve a runway this airport has, and refuse if it means more than a 5 knot tailwind.
+If the pilot is clearly attempting a readback of your last clearance (even with misheard words), reply only with "readback correct" style confirmation or correct the wrong part.
+Reply with ONLY JSON: {"text":"reply with numbers as digits","spoken":"the same reply with numbers as radio words: digits one at a time, 9 as niner, flight levels as 'flight level three four zero', altitudes like 'one one thousand'","action":null}`;
   try{
     ui.thinking(true);CL.busy=true;
     let out;
@@ -2373,7 +2382,9 @@ Reply with ONLY JSON: {"text":"reply with numbers as digits","spoken":"the same 
     const m=String(out).match(/\{[\s\S]*\}/);const r=m?JSON.parse(m[0]):null;
     if(!r||!r.text)return false;
     const keep=S.last,keepA=S.assigned;
-    atc(S.cur,{t:String(r.text),s:spokenClean(String(r.spoken||r.text))});
+    const act=r.action&&r.action.runway?r.action:null;
+    if(act&&rwyExists(act.side==='arr'?'arr':'dep',act.runway))changeRunway(act.side==='arr'?'arr':'dep',act.runway);
+    atc(S.pending?S.pending.key:S.cur,{t:String(r.text),s:spokenClean(String(r.spoken||r.text))});
     if(S.pending&&keep)S.last=keep;   // "say again" still repeats the clearance you owe a readback for
     if(S.pending&&!S.assigned&&keepA)S.assigned=keepA;
     ui.render();return true;
@@ -2381,6 +2392,44 @@ Reply with ONLY JSON: {"text":"reply with numbers as digits","spoken":"the same 
     if(!S.clWarned){S.clWarned=true;sys('AI controller error: '+(e.name==='AbortError'?'the AI took too long.':e.message)+' Using the built-in ATC.');}
     return false;
   }finally{ui.thinking(false);CL.busy=false;}
+}
+function windFor(side){const w=metar(side).wind;return w&&w.dir!=null&&!w.vrb?w:null;}
+function tailwind(side,rw){const w=windFor(side);if(!w)return 0;const d=((rwyHdg(rw)-w.dir+540)%360)-180;return -Math.cos(d*Math.PI/180)*(w.spd||0);}
+function rwyExists(side,rw){const id=rwyNorm(rw);return rwyEnds(side).some(e=>e.id===id);}
+// Change runway (from the built-in rules or the AI) and re-issue whatever clearance depended on it
+function changeRunway(side,rw){
+  const id=rwyNorm(rw);if(!id)return false;S.plan[side].rwy=id.replace(/^0/,'');S.pending=null;
+  if(typeof mapRoute==='function')try{mapRoute();}catch(e){}
+  if(side==='dep'){
+    if(S.phase==='gnd_out'&&S.f.taxi){S.f.taxi=false;S.taxiQ=null;}
+    if(S.phase==='twr_out'){S.f.tkoClr=false;S.f.luaw=false;S.f.onDep=null;later(HEADLESS?10:2500,takeoffClearance);}
+  }else{
+    if(S.phase==='twr_in'&&S.f.landClr&&!S.f.vacAt){S.f.landClr=false;S.f.cont=false;later(HEADLESS?10:2500,landingClearance);}
+    if(S.phase==='app'){S.f.appClr=false;}
+  }
+  return true;
+}
+function codedRequest(n){
+  const key=S.pending?S.pending.key:S.cur,st=facOf(key).style;
+  const m=/runway\s*(\d{1,2})\s*(left|right|center|centre|l|r|c)?\b/.exec(n);
+  const side=['clr','gnd_out','twr_out'].includes(S.phase)?'dep':['app','twr_in'].includes(S.phase)?'arr':null;
+  if(m&&side&&/request|can|could|like|instead|need/.test(n)){
+    const want=rwyNorm(m[1]+(m[2]?m[2][0].toUpperCase():'')),cur=rwyNorm(S.plan[side].rwy),R=P_rwy(want),C=P_rwy(cur);
+    if(want===cur){atc(key,M(P_cs(),', affirm, runway ',C,'.'));ui.render();return true;}
+    if(!rwyExists(side,want)){atc(key,M(P_cs(),', unable, there is no runway ',R,' here. Runway ',C,'.'));ui.render();return true;}
+    const tw=tailwind(side,want);
+    if(tw>5){atc(key,M(P_cs(),', unable runway ',R,', ',{t:String(Math.round(tw)),s:nw(Math.round(tw))},' knot tailwind. Runway ',C,' is in use.'));ui.render();return true;}
+    if(S.phase==='twr_out'&&(S.f.luaw||S.f.tkoClr||S.f.onRwy||/take ?-?off|line up/i.test((S.pending&&S.pending.rb)||''))){atc(key,M(P_cs(),', unable from your position, you are already on runway ',C,'. Advise if unable runway ',C,'.'));ui.render();return true;}
+    changeRunway(side,want);
+    atc(key,M(P_cs(),', runway ',R,' approved',side==='arr'?', expect '+apTypeT()+' approach runway '+R.t:'','.'));
+    if(side==='dep'&&S.phase!=='twr_out')sys(`Runway changed to ${R.t}. Ground will give you a new taxi route when you call ready.`);
+    ui.render();return true;
+  }
+  if(/\b(couple|few|two|2|five|5) (more )?minutes?\b|\bneed (a |some )?(time|minute)|not ready/.test(n)&&['gnd_out','twr_out'].includes(S.phase)){
+    S.pending=null;S.f.tkoClr=false;S.f.luaw=false;
+    atc(key,M(P_cs(),', roger, ',S.phase==='twr_out'?'hold short, ':'','advise when ready.'));ui.render();return true;
+  }
+  return false;
 }
 async function unknown(n,text){
   if(await aiAnswer(text,'a call the built-in ATC did not understand'))return;
@@ -2519,7 +2568,7 @@ function arrRunwayCheck(){
 function quickStart(where){
   const tune=(key,next)=>{RADIOS.L={act:fnorm(facOf(key).freq),sby:fnorm(facOf(next).freq)};RADIO.sel='L';RADIO.mic='L';RADIOS.C={act:'',sby:''};renderRadio();};
   if(where==='rwy'){
-    S.f.cleared=true;S.f.taxi=true;S.f.ready=true;S.phase='twr_out';S.cur='twr';
+    S.f.cleared=true;S.f.taxi=true;S.f.ready=true;S.f.onRwy=true;S.phase='twr_out';S.cur='twr';
     tune('twr','dep');
     const rw=P_rwy(S.plan.dep.rwy);
     sys(`Starting on runway ${rw.t}, already cleared to ${S.plan.arr.icao}. Squawk ${S.squawk}. VHF L is on ${facOf('twr').name}, with ${facOf('dep').name} ${fshow(facOf('dep').freq)} in standby for after takeoff.`);
@@ -3388,10 +3437,10 @@ function copilotCheckIn(){
   const need=S.pending?S.pending.key:S.cur;
   if(auto&&!onFreq(need)&&waited>25000&&!S.f['tuned_'+need+facOf(need).freq]){S.f['tuned_'+need+facOf(need).freq]=true;if(autoTune())sys('(Turn on "Auto tune" and the copilot does this right away.)');return;}
   // Auto mode: a readback you haven't made after 20 s, the copilot makes
-  if(S.pending){if(!SET.copilotAuto&&auto&&Date.now()-(S.pendingAt||0)>20000&&onFreq(S.pending.key)&&S.pending.auto!==1){const p=S.pending;p.auto=1;quiet().then(()=>{if(S.pending===p)pilotSay(p.rb,{copilot:true});});}return;}
+  if(S.pending)return;   // readbacks are yours unless "Copilot does readbacks and check-ins" is ticked
   const CALL=/with you|, position \d|, on the |mile final|ready for departure|clear of runway|established|ready for the approach/;
   if(!CALL.test(h)||!hintIsCall()||['clr','gnd_out'].includes(S.phase)||!onFreq(S.cur))return;
-  if(!SET.copilotAuto&&waited<12000)return;   // give you 12 s to make the call yourself
+  if(!SET.copilotAuto)return;   // check-ins are yours unless the copilot box is ticked
   if(S.ciLast===hk&&Date.now()-S.ciAt<15000)return;
   S.ciBusy=true;const k=S.cur;
   quiet().then(()=>setTimeout(()=>{S.ciBusy=false;
