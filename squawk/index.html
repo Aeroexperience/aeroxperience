@@ -1850,7 +1850,17 @@ function clearTimers(){S.timers.forEach(clearTimeout);S.timers=[];}
 function R_num(v,t,s){return{k:'num',v:String(v),t,s};}
 function R_re(re,t,s){return{k:'re',re,t,s:s||t};}
 
-function reqMet(r,n,set){if(r.k==='re')return SET.strict!=='strict'||r.re.test(n);return [].concat(r.alt||[],r.v).some(v=>hasNum(set,v));}
+// Speech recognition often turns "two eight right" into "to a right" or "for" into "four". For runways,
+// accept the sound-alike words too, as long as the left/right/center side is right.
+const SOUND={0:'0|zero|oh',1:'1|one|won',2:'2|two|to|too',3:'3|three|tree',4:'4|four|for',5:'5|five|fife',6:'6|six',7:'7|seven',8:'8|eight|a|ate',9:'9|nine|niner'};
+function rwySoundRe(t){const m=/runway (\d{1,2})([LRC])?/.exec(t||'');if(!m)return null;
+  const side=m[2]?'\\s*('+{L:'l|left',R:'r|right',C:'c|center|centre'}[m[2]]+')\\b':'';
+  const digits=m[1].replace(/^0/,'').split('').map(d=>'('+SOUND[d]+')').join('\\s*');
+  return new RegExp('\\b0?\\s*'+digits+side);}
+function reqMet(r,n,set){if(r.k==='re')return SET.strict!=='strict'||r.re.test(n);
+  if([].concat(r.alt||[],r.v).some(v=>hasNum(set,v)))return true;
+  if(r.k==='num'&&/^runway /.test(r.t||'')){const re=rwySoundRe(r.t);if(re&&re.test(n))return true;}
+  return false;}
 function checkReadback(n){
   const p=S.pending,set=numSet(n);
   const missing=p.req.filter(r=>!reqMet(r,n,set));
@@ -3587,7 +3597,7 @@ function renderSim(){
   $('simVals').textContent=SIM.on&&SIM.ok&&d?`${d.alt>=TA(nearSide(d))&&(UPA.d||SIM.altK)?'FL'+String(Math.round(d.alt/100)).padStart(3,'0'):Math.round(d.alt||0).toLocaleString()+' ft'}${UPA.d||SIM.altK?' (GPS '+Math.round(d.gpsAlt).toLocaleString()+')':' GPS'}  ${Math.round(d.gs||0)} kt  ${String(Math.round(((d.hdg??d.trk)||0)+360)%360).padStart(3,'0')}°  ${d.vs>0?'+':''}${Math.round((d.vs||0)/10)*10} fpm`:'';
   $('simNote').textContent=!SIM.on?'Live altitude and position from the FS2EFB add-on, through the Squawk sim bridge on your Mac.'
     :SIM.fails>2?'Can\'t reach the sim bridge. Start squawk_sim_bridge.py on this Mac, and if Chrome asks to access devices on your network, click Allow.'
-    :!SIM.ok?'Bridge running. Waiting for FS2EFB data from your phone...':SET.simAuto?'Squawk makes position calls for you.':'Showing live data. Tap the calls yourself.';
+    :!SIM.ok?'Bridge running. Waiting for FS2EFB data from your phone...':SET.simAuto?'Squawk makes position calls for you.':'Auto calls is OFF: tick it so Squawk spots takeoff, handoffs, descent and landing on its own.';
 }
 async function simPoll(){
   try{const r=await fetch(SIM_URL,{cache:'no-store'});const d=await r.json();SIM.fails=0;if(d.ok)upaTick(d);if(d.alt!=null){const g=d.alt;SIM.gSm=SIM.gSm==null||Math.abs(g-SIM.gSm)>1500?g:SIM.gSm+0.3*(g-SIM.gSm);d.gpsAlt=Math.round(SIM.gSm);d.alt=altFix(d.gpsAlt,d);}SIM.d=d;if(d.ok)altAutoTrim(d);
