@@ -1029,7 +1029,7 @@ function kokoroVoiceFor(region,idx){
 }
 function kokoroCached(){try{return localStorage.getItem('squawk.kokoro')==='1';}catch(e){return false;}}
 // The graphics card path is faster but has frozen some laptops, so it is off unless you turn it on.
-function kokoroBig(){return !!SET.gpu&&!!navigator.gpu&&!/iPhone|iPad|iPod|Android/i.test(navigator.userAgent);}
+function kokoroBig(){return (SET.gpuUser?!!SET.gpu:/Macintosh/.test(navigator.userAgent))&&!!navigator.gpu&&!/iPhone|iPad|iPod|Android/i.test(navigator.userAgent);}
 // Kokoro runs in a background worker so voice generation can never lock up the page.
 // If the browser won't start the worker, it falls back to running on the page.
 const KW={w:null,id:0,wait:new Map(),failed:false};
@@ -1096,10 +1096,10 @@ async function kokoroLoad(onProg){
 // ATIS stations read about 30% faster than controllers, like real recordings.
 function isAtis(f){return !!f&&(f.key==='datis'||f.key==='aatis');}
 function rateFor(f){   // everyone about 10% quicker, ATIS 30% more; local controllers talk fast, busy US towers fastest
-  if(isAtis(f))return SET.rate*1.1*1.3;
+  if(isAtis(f))return SET.rate*1.3;
   const k=f&&f.key||'',faa=f&&f.style==='faa';
   let b=/^(twr|atwr|gnd|agnd|clr)$/.test(k)?(faa?1.05:1.03):/^(dep|app)$/.test(k)?1.02:1;
-  return SET.rate*1.1*b;
+  return SET.rate*b;
 }
 let KGEN=Promise.resolve();
 function kokoroSynth(text,voice,f){
@@ -1583,9 +1583,9 @@ function randOf(a){return a[Math.floor(Math.random()*a.length)];}
 const TR={live:{},next:0,used:new Set(),timer:null,level:{dep:2,arr:2},liveCount:{dep:0,arr:0},rwy:{}};
 // Runway lock. A plane cleared to land owns the runway for about 75 s, a departure for about 40 s.
 // Nobody else gets a landing or takeoff clearance on it until then (you included).
-function rwyKey(side){return (S.plan[side].icao||'')+':'+rwyNorm(S.plan[side].rwy);}
-function rwyBusy(side){const r=TR.rwy[rwyKey(side)];return r&&r.until>Date.now()?r:null;}
-function rwyTake(side,who,sec){TR.rwy[rwyKey(side)]={who,until:Date.now()+sec*1000};}
+function rwyLockKey(side){return (S.plan[side].icao||'')+':'+rwyNorm(S.plan[side].rwy);}
+function rwyBusy(side){const r=TR.rwy[rwyLockKey(side)];return r&&r.until>Date.now()?r:null;}
+function rwyTake(side,who,sec){TR.rwy[rwyLockKey(side)]={who,until:Date.now()+sec*1000};}
 const TX={n:0,last:0,src:null};
 function otherAirport(not){const ks=Object.keys(AIRPORTS).filter(k=>k!==not&&/^[KCE]/.test(k));return randOf(ks);}
 function synthFlight(side){
@@ -1789,7 +1789,7 @@ function enqueueSpeech(f,text,traffic){
       if(job.gen!==(TX.gen||0)||job.cancel)return;job.started=true;
       // make all pieces of this transmission now, and wait for them on the first piece, so there are no gaps
       for(const g of group)if(!g.prep)g.prep=prepareAudio(g.f,g.text);
-      if(idx===0&&group.length>1){try{await Promise.all(group.map(g=>g.prep));}catch(e){}}
+      if(idx===0&&group.length>1){try{await Promise.all(group.slice(0,group[0].text.length<90?2:1).map(g=>g.prep));}catch(e){}}
       const nx=SQ[SQ.indexOf(group[group.length-1])+1];if(nx&&!nx.prep&&nx.gen===job.gen)nx.prep=prepareAudio(nx.f,nx.text);
       let a=null;try{a=await job.prep;}catch(e){}
       if(job.gen!==(TX.gen||0)||job.cancel)return;
@@ -1962,7 +1962,10 @@ function pilotSay(text,opts){
   }
   if(S.posRep&&/position|estimat/.test(n)){S.posRep=null;atc(S.cur,M(P_cs(),', ',fac.name,', roger.'));ui.render();return;}
   const h=HANDLERS[S.phase];
-  if(h&&h(n,text)!==false){ui.render();return;}
+  let handled=false;
+  try{handled=!!h&&h(n,text)!==false;}
+  catch(e){console.error('Squawk handler error',e);sys('Squawk hit a bug answering that call ('+e.message+'). Asking the controller another way.');handled=false;}
+  if(handled){ui.render();return;}
   if(RX.ack.test(n)){ui.render();return;}
   unknown(n,text);
 }
@@ -3787,13 +3790,13 @@ function init(){
   $('s_vatsim').checked=SET.vatsim;$('s_vatsim').onchange=e=>{SET.vatsim=e.target.checked;saveSet();};
   $('s_showtraffic').checked=SET.showTraffic;$('s_showtraffic').onchange=e=>{SET.showTraffic=e.target.checked;saveSet();};
   $('s_engine').value=SET.engine;$('s_engine').onchange=e=>{SET.engine=e.target.value;saveSet();voicesNote();};
-  $('s_accent').value=SET.accent;$('s_strict').value=SET.strict;$('s_rate').value=SET.rate;$('s_radio').checked=SET.radio;$('s_buzz').value=SET.buzz||'real';$('s_gpu').checked=!!SET.gpu;$('s_ai').checked=SET.ai;$('sbUser').value=SET.sbUser||'';
+  $('s_accent').value=SET.accent;$('s_strict').value=SET.strict;$('s_rate').value=SET.rate;$('s_radio').checked=SET.radio;$('s_buzz').value=SET.buzz||'real';$('s_gpu').checked=kokoroBig();$('s_ai').checked=SET.ai;$('sbUser').value=SET.sbUser||'';
   $('s_accent').onchange=e=>{SET.accent=e.target.value;saveSet();assignVoices();voicesNote();};
   $('s_strict').onchange=e=>{SET.strict=e.target.value;saveSet();};
   $('s_rate').oninput=e=>{SET.rate=+e.target.value;saveSet();};
   $('s_radio').onchange=e=>{SET.radio=e.target.checked;saveSet();};
   $('s_buzz').onchange=e=>{SET.buzz=e.target.value;saveSet();};
-  $('s_gpu').onchange=e=>{SET.gpu=e.target.checked;saveSet();kwKill('setting changed');KW.failed=false;if(kokoroCached())kokoroLoad().catch(()=>{});};
+  $('s_gpu').onchange=e=>{SET.gpu=e.target.checked;SET.gpuUser=true;saveSet();kwKill('setting changed');KW.failed=false;if(kokoroCached())kokoroLoad().catch(()=>{});};
   $('s_ai').onchange=e=>{SET.ai=e.target.checked;saveSet();};
   $('s_trafVol').value=SET.trafVol??0.6;$('s_trafVol').oninput=e=>{SET.trafVol=+e.target.value;saveSet();};
   $('cl_key').value=CL.key;$('cl_key').onchange=e=>{CL.key=e.target.value.trim();saveCl();$('cl_note').textContent=CL.key?'Saved on this device.':'';};
