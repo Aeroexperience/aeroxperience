@@ -183,7 +183,7 @@
 <header class="hero" id="top">
   <div class="wrap grid">
     <div>
-      <div class="status mono"><span class="dot"></span><span id="statusText">Durham: Oct 31, 2026</span></div>
+      <div class="status mono"><span class="dot"></span><span id="statusText">Ardrey Kell: Dec 27, 2026</span></div>
       <h1>Aviation<br>in <em>Action.</em></h1>
       <p class="lede">Aero Xperience is a hands-on aviation day for middle and high school students. Fly a simulator, race a drone, build something, and talk with the people who keep planes in the air.</p>
       <div class="cta">
@@ -198,11 +198,11 @@
         <div class="pass-route">
           <div><small>From</small><b class="mono">YOU</b></div>
           <div class="plane"><svg viewBox="0 0 24 24" fill="#ff6b4a"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" transform="rotate(90 12 12)"/></svg></div>
-          <div style="text-align:right"><small>To</small><b class="mono">RDU</b></div>
+          <div style="text-align:right"><small>To</small><b class="mono">CLT</b></div>
         </div>
-        <div class="field"><small>Date</small><div>Sat, Oct 31, 2026</div></div>
-        <div class="field"><small>Time</small><div>8:00 AM to 8:00 PM</div></div>
-        <div class="field" style="grid-column:1/-1"><small>Gate</small><div>Expo Center<br><span style="font-weight:400;font-size:14px">Durham, NC</span></div></div>
+        <div class="field"><small>Date</small><div>Sun, Dec 27, 2026</div></div>
+        <div class="field"><small>Time</small><div>7:30 AM</div></div>
+        <div class="field" style="grid-column:1/-1"><small>Gate</small><div>Ardrey Kell High School<br><span style="font-weight:400;font-size:14px">10220 Ardrey Kell Rd, Charlotte, NC 28277</span></div></div>
         <div class="field"><small>Passengers</small><div>1,000+ students</div></div>
         <div class="field"><small>Class</small><div>Grades 6 to 12</div></div>
       </div>
@@ -223,10 +223,10 @@
         <p>The program's motto sums it up: <em>Expanding Access. Inspiring Futures. Building the Next Generation of Aviators.</em></p>
       </div>
       <div class="stats">
-        <div class="stat"><b>1,000+</b><span>students expected at Durham 2026</span></div>
+        <div class="stat"><b>1,000+</b><span>students expected at Ardrey Kell</span></div>
         <div class="stat"><b>2</b><span>states: North Carolina and Delaware</span></div>
         <div class="stat"><b>6 to 12</b><span>grades the program is built for</span></div>
-        <div class="stat"><b>12 hrs</b><span>of activities at the Durham event</span></div>
+        <div class="stat"><b>7:30 AM</b><span>start time at Ardrey Kell</span></div>
       </div>
     </div>
   </div>
@@ -323,9 +323,9 @@
       </div>
       <div class="stop now">
         <span class="badge live mono" id="cltBadge">Today</span>
-        <h3>Durham, NC</h3>
-        <div class="when mono">Sat, Oct 31, 2026 · 8 AM to 8 PM</div>
-        <p>A statewide aviation celebration at the Expo Center in Durham.</p>
+        <h3>Ardrey Kell High School</h3>
+        <div class="when mono">Sun, Dec 27, 2026 · 7:30 AM</div>
+        <p>A statewide aviation celebration at Ardrey Kell High School in Charlotte, NC.</p>
         <ul>
           <li>Expected to reach 1,000+ students</li>
           <li>Open to middle and high school students</li>
@@ -392,7 +392,7 @@
     </details>
     <details>
       <summary>Where is the 2026 event?</summary>
-      <p>At the Expo Center in Durham, NC, on Saturday, October 31, 2026, from 8 AM to 8 PM. Check the official page for registration details.</p>
+      <p>At Ardrey Kell High School in Charlotte, NC, on Sunday, December 27, 2026. Doors open at 7:30 AM. Check the official page for registration details.</p>
     </details>
     <details>
       <summary>Is it only about becoming a pilot?</summary>
@@ -466,14 +466,14 @@
     var y=now.getFullYear(),m=now.getMonth(),d=now.getDate();
     var txt=document.getElementById('statusText');
     var badge=document.getElementById('cltBadge');
-    var ev=new Date(2026,9,31);
+    var ev=new Date(2026,11,27);
     var today=new Date(y,m,d);
     if(today.getTime()===ev.getTime()){
-      txt.textContent='Happening today in Durham';
+      txt.textContent='Happening today at Ardrey Kell';
       badge.textContent='Today';
     } else if(today<ev){
       var days=Math.round((ev-today)/86400000);
-      txt.textContent=days===1?'Tomorrow in Durham':days+' days until Durham';
+      txt.textContent=days===1?'Tomorrow at Ardrey Kell':days+' days until Ardrey Kell';
       badge.textContent=days===1?'Tomorrow':'Upcoming';
     } else {
       txt.textContent='Next stop: Delaware, March 2027';
